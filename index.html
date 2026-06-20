@@ -26,6 +26,12 @@
             <p class="save-hint">保存後、相手に送れる共有URLが発行されます</p>
           </div>
         </div>
+        <div class="hd-progress">
+          <div class="hd-progress-track">
+            <div class="hd-progress-fill" id="progressFill"></div>
+          </div>
+          <span class="hd-progress-label" id="progressLabel">入力状況 0%</span>
+        </div>
       </div>
     </header>
 
@@ -78,10 +84,11 @@
         CONTACT_RANGE_ITEMS,
         UNLOCK_CONDITION_OPTS,
         SENSITIVE_GROUPS,
+        SENSITIVE_POPULAR,
         BODY_PART_ITEMS,
         COLOR_ITEMS,
         COLOR_MAP,
-      } from "./js/schema.js";
+      } from "./js/schema.js?v=2";
 
       const app = initializeApp({
         apiKey: "AIzaSyADW4T9k6itj9a1hhCmi3ybkyTc9dbTDv0",
@@ -324,16 +331,19 @@
           )
           .join("")}</div>`;
       }
-      // Flat checkbox list — groups define order but no category headers are rendered
+      // Grouped checkbox list — renders a category header before each group
       function groupedCheckboxHtml(name, groups) {
-        const chips = groups
-          .flatMap(([, items]) => items)
-          .map((item) => {
-            const sk = safeKey(item);
-            return `<span class="cb-chip"><input type="checkbox" name="${name}" id="${name}-${sk}" value="${item}"><label for="${name}-${sk}">${item}</label></span>`;
+        return groups
+          .map(([groupName, items]) => {
+            const chips = items
+              .map((item) => {
+                const sk = safeKey(item);
+                return `<span class="cb-chip"><input type="checkbox" name="${name}" id="${name}-${sk}" value="${item}"><label for="${name}-${sk}">${item}</label></span>`;
+              })
+              .join("");
+            return `<div class="tag-group"><div class="tag-group-label">${groupName}</div><div class="checkbox-group">${chips}</div></div>`;
           })
           .join("");
-        return `<div class="checkbox-group">${chips}</div>`;
       }
       function colorPickHtml(name, items) {
         return `<div class="color-chip-group">${items
@@ -351,16 +361,51 @@
           )
           .join("")}</div>`;
       }
-      // Flat toggle button list — groups define order but no category headers are rendered
+      // Grouped toggle button list — renders a category header before each group.
+      // Outer container keeps the id (used by $togs / setTogs / OPTION_DOM_MAP).
       function togGroupedHtml(groupId, groups) {
-        const btns = groups
-          .flatMap(([, items]) => items)
-          .map(
-            (item) =>
-              `<button class="tog-btn" type="button" data-key="${item}" data-state="0">${item}</button>`,
-          )
+        const inner = groups
+          .map(([groupName, items]) => {
+            const btns = items
+              .map(
+                (item) =>
+                  `<button class="tog-btn" type="button" data-key="${item}" data-state="0">${item}</button>`,
+              )
+              .join("");
+            return `<div class="tag-group"><div class="tag-group-label">${groupName}</div><div class="tog-group">${btns}</div></div>`;
+          })
           .join("");
-        return `<div class="tog-group" id="${groupId}">${btns}</div>`;
+        return `<div class="tog-grouped" id="${groupId}">${inner}</div>`;
+      }
+      // Sensitive tags: show a curated "popular" set first, fold the rest.
+      // All buttons stay inside #groupId (one button per tag) so $togs /
+      // setTogs / OPTION_DOM_MAP keep working unchanged.
+      function sensitiveTagsHtml(groupId, groups, popular) {
+        const togBtn = (item) =>
+          `<button class="tog-btn" type="button" data-key="${item}" data-state="0">${item}</button>`;
+        const popularSet = new Set(popular);
+        // 先頭：よく使われる項目（キュレーション順）
+        const popularBtns = popular
+          .filter((item) => groups.some(([, items]) => items.includes(item)))
+          .map(togBtn)
+          .join("");
+        // 残り：グループ見出し付き（人気項目を除外。空グループは出さない）
+        const restGroups = groups
+          .map(([groupName, items]) => {
+            const rest = items.filter((it) => !popularSet.has(it));
+            if (!rest.length) return "";
+            return `<div class="tag-group"><div class="tag-group-label">${groupName}</div><div class="tog-group">${rest
+              .map(togBtn)
+              .join("")}</div></div>`;
+          })
+          .join("");
+        return (
+          `<div class="tog-grouped" id="${groupId}">` +
+          `<div class="tag-group"><div class="tag-group-label">よく使われる項目</div><div class="tog-group">${popularBtns}</div></div>` +
+          `<button class="detail-toggle" type="button" data-target="${groupId}-rest" data-open-text="▼ その他の項目を表示" data-close-text="▲ その他の項目を隠す">▼ その他の項目を表示</button>` +
+          `<div class="detail-section" id="${groupId}-rest">${restGroups}</div>` +
+          `</div>`
+        );
       }
       function dualRangeHtml(
         id,
@@ -434,7 +479,7 @@
 
         if (selectedTags.length === 0) {
           wrap.innerHTML =
-            '<span class="emotion-empty">関係タグを選択すると感情タイプが表示されます</span>';
+            '<div class="emotion-hint">💡 まず上の「関係タグ」を選ぶと、対応する感情タイプ候補が表示されます</div>';
           return;
         }
 
@@ -482,39 +527,39 @@
         // 1. キャラクター予定
         html += secHtml(
           "sec-charpreview",
-          "✨ キャラクター予定（ラフ案）",
+          "✨ 今考えているキャラクター像",
           fieldHtml(
-            "自分のキャラ予定",
-            `<textarea id="ownerCharPreview" placeholder="予定しているキャラのイメージ。確定でなくてOK"></textarea>`,
+            "今考えている自分のキャラクター像",
+            `<textarea id="ownerCharPreview" placeholder="まだぼんやりでOK。こんな子で行きたい、というイメージを自由に"></textarea>`,
           ) +
             fieldHtml(
-              "相手のキャラへの希望イメージ",
-              `<textarea id="partnerCharPreview" placeholder="相手キャラに期待・想定しているイメージ"></textarea>`,
+              "相手がこんなキャラだと嬉しい、というイメージ",
+              `<textarea id="partnerCharPreview" placeholder="相手のキャラにこうあってほしい、という妄想を自由に"></textarea>`,
             ),
         );
 
         // 2. 関係
         html += secHtml(
           "sec-relreq",
-          "💭 関係",
+          "💭 ふたりの関係",
           // 関係タグ（グルーピング表示）
           // ペア種別（複数選択可に変更）
           fieldHtml(
-            "今回やりたいペア種別（複数可）",
+            "やってみたいペアの組み合わせ（複数可）",
             checkboxHtml(c("pairGender"), PAIR_GENDER_OPTS),
           ) +
             fieldHtml(
-              "今回やりたい関係タグ（複数可）",
+              "惹かれる関係タグ（複数可）",
               groupedCheckboxHtml(c("relationshipTags"), REL_TAG_GROUPS),
             ) +
             fieldHtml(
-              "希望する関係の形",
-              `<textarea id="${r("desiredRelationship")}" placeholder="どんな関係を望んでいるか"></textarea>`,
+              "どんな関係になれたら嬉しい？",
+              `<textarea id="${r("desiredRelationship")}" placeholder="こんな関係を築けたら…という妄想を自由に"></textarea>`,
             ) +
-            `<p class="sub-title">好感度・感情（相手のキャラ→自分のキャラへ向ける感情）</p>` +
+            `<p class="sub-title">ふたりの間に生まれる感情</p>` +
             fieldRow2(
               fieldHtml(
-                "初期好感度",
+                "出会った直後の印象",
                 dualRangeHtml(
                   r("initialAffection"),
                   "苦手",
@@ -526,18 +571,18 @@
                 ),
               ),
               fieldHtml(
-                "最終好感度（想定）",
+                "関係が深まった後の印象",
                 dualRangeHtml(r("finalAffection"), "苦手", "好き", 0, 10, 4, 6),
               ),
             ) +
             fieldHtml(
-              "感情タイプ（複数可）",
-              `<div id="${r("emotionTypes")}-wrap"><span class="emotion-empty">↑ 上の「関係タグ」を選択すると候補が表示されます</span></div>`,
-              "シナリオを通過し終わった時に行き着いて欲しい感情値はどこか",
+              "最終的に抱いてほしい感情（複数可）",
+              `<div id="${r("emotionTypes")}-wrap"><div class="emotion-hint">💡 まず上の「関係タグ」を選ぶと、対応する感情タイプ候補が表示されます</div></div>`,
+              "物語を通り抜けた先、行き着いてほしい感情はどれ？",
             ) +
             // 関係値の進行時間について（感情タイプの下）
             fieldHtml(
-              "関係値の進行時間について",
+              "関係の進み方",
               checkboxHtml(r("progressionTime"), [
                 ["oneshot", "1シナリオ内で最終ラインまで行きたい"],
                 ["gradual", "継続を通じて段階を得たい"],
@@ -545,15 +590,15 @@
             ) +
             // 希望するシチュエーション（その他コメントの上）
             fieldHtml(
-              "希望するシチュエーション",
-              `<textarea id="${r("desiredSituation")}" placeholder="こういう場面や展開を見たい など"></textarea>`,
+              "見てみたい場面・シチュエーション",
+              `<textarea id="${r("desiredSituation")}" placeholder="こういう場面や展開が見たい！という願望を自由に"></textarea>`,
             ),
         );
 
         // 3. 性的傾向（接触許容範囲）
         html += secHtml(
           "sec-pl3l",
-          "💕 性的傾向（接触許容範囲）",
+          "💕 恋愛・親密な関係について",
           fieldHtml(
             "左右の固定・リバについて（1つのみ）",
             radioHtml(r("ribaPref"), RIBA_PREF_OPTS),
@@ -594,8 +639,8 @@
         // 4. 地雷・センシティブ（R18 + R18G を最上部に、注釈付き）
         html += secHtml(
           "sec-plsensitive",
-          "🚫 地雷・センシティブ",
-          `<p class="sec-notice">※シナリオ側の描写や展開における地雷要素の確認となります。</p>` +
+          "🚫 苦手なこと・避けたい展開",
+          `<p class="sec-notice">※安心して遊ぶための確認です。シナリオ側の描写や展開で「これは苦手」という要素を教えてください。</p>` +
             `<p class="sub-title">R18（性的表現）</p>` +
             fieldHtml(
               "表現の可否",
@@ -625,9 +670,15 @@
               radioHtml(c("r18gPosition"), R18_POSITION_OPTS),
             ) +
             `<p class="sub-title">地雷・センシティブタグ</p>` +
+            `<p class="tag-lead">まずは特に重要なものだけ選んでください。<br>細かい項目は必要になったら後から追加できます。</p>` +
+            `<p class="tag-hint">タップで <strong>♡好き → ✕苦手 → 未選択</strong> の順に切り替わります</p>` +
             fieldHtml(
               "",
-              togGroupedHtml(c("sensitiveTags") + "-group", SENSITIVE_GROUPS),
+              sensitiveTagsHtml(
+                c("sensitiveTags") + "-group",
+                SENSITIVE_GROUPS,
+                SENSITIVE_POPULAR,
+              ),
             ) +
             `<div class="sec-comment"><label class="field-label" for="${c("sensitiveNote")}">補足コメント</label><textarea id="${c("sensitiveNote")}" rows="3" placeholder="補足したい地雷条件・他に好きな要素があれば記入してください"></textarea></div>`,
         );
@@ -640,10 +691,10 @@
         const r = (k) => `owner-request-${k}`;
         let html = "";
 
-        // 外見
+        // 外見（基本を先に、細かい微調整は1つの折りたたみへ）
         html += secHtml(
           "sec-appearance",
-          "👤 外見",
+          "👤 どんな見た目の相手？",
           // 年齢・身長はスケール据え置き
           fieldHtml(
             "年齢帯",
@@ -699,64 +750,6 @@
               "目の色（複数可）",
               colorPickHtml(r("eyeColorList"), COLOR_ITEMS),
             ) +
-            `<button class="detail-toggle" type="button" data-target="sec-appearance-detail" data-open-text="▼ 目・眉の詳細を表示" data-close-text="▲ 詳細を隠す">▼ 目・眉の詳細を表示</button>` +
-            `<div class="detail-section" id="sec-appearance-detail">` +
-            fieldRow2(
-              fieldHtml(
-                "目の明度",
-                dualRangeHtml(
-                  r("eyeBrightness"),
-                  "暗い",
-                  "明るい",
-                  0,
-                  10,
-                  4,
-                  6,
-                ),
-              ),
-              fieldHtml(
-                "目の彩度",
-                dualRangeHtml(
-                  r("eyeSaturation"),
-                  "無彩",
-                  "鮮やか",
-                  0,
-                  10,
-                  4,
-                  6,
-                ),
-              ),
-            ) +
-            `<p class="sub-title">眉</p>` +
-            fieldRow2(
-              fieldHtml(
-                "眉のカーブ",
-                dualRangeHtml(r("eyebrowAngle"), "垂れ", "吊り", 0, 10, 4, 6),
-              ),
-              fieldHtml(
-                "眉の太さ",
-                dualRangeHtml(r("eyebrowThickness"), "細", "太", 0, 10, 4, 6),
-              ),
-            ) +
-            fieldRow2(
-              fieldHtml(
-                "眉の長さ",
-                dualRangeHtml(r("eyebrowLength"), "短", "長", 0, 10, 4, 6),
-              ),
-              fieldHtml(
-                "目との距離",
-                dualRangeHtml(
-                  r("eyebrowEyeDistance"),
-                  "近い",
-                  "遠い",
-                  0,
-                  10,
-                  4,
-                  6,
-                ),
-              ),
-            ) +
-            `</div>` +
             `<p class="sub-title">顔の印象</p>` +
             fieldRow2(
               fieldHtml(
@@ -807,32 +800,6 @@
               "髪色（複数可）",
               colorPickHtml(r("hairColorList"), COLOR_ITEMS),
             ) +
-            fieldRow2(
-              fieldHtml(
-                "髪の明度",
-                dualRangeHtml(
-                  r("hairBrightness"),
-                  "暗い",
-                  "明るい",
-                  0,
-                  10,
-                  4,
-                  6,
-                ),
-              ),
-              fieldHtml(
-                "髪の彩度",
-                dualRangeHtml(
-                  r("hairSaturation"),
-                  "無彩",
-                  "鮮やか",
-                  0,
-                  10,
-                  4,
-                  6,
-                ),
-              ),
-            ) +
             fieldHtml(
               "髪型",
               `<input type="text" id="${r("hairStyle")}" placeholder="例：前髪ぱっつん、ツインテール　など">`,
@@ -845,7 +812,62 @@
             fieldHtml(
               "外見NG要素",
               `<input type="text" id="${r("appearanceNG")}" placeholder="例：過度な露出、性別の混同　など">`,
-            ),
+            ) +
+            // ── 微調整（明度・彩度・眉）は1つの折りたたみへ ──
+            `<button class="detail-toggle" type="button" data-target="sec-appearance-detail" data-open-text="▼ もっと細かく設定する（明度・彩度・眉）" data-close-text="▲ 詳細を閉じる">▼ もっと細かく設定する（明度・彩度・眉）</button>` +
+            `<div class="detail-section" id="sec-appearance-detail">` +
+            `<p class="sub-title">目（明るさ・鮮やかさ）</p>` +
+            fieldRow2(
+              fieldHtml(
+                "目の明度",
+                dualRangeHtml(r("eyeBrightness"), "暗い", "明るい", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "目の彩度",
+                dualRangeHtml(r("eyeSaturation"), "無彩", "鮮やか", 0, 10, 4, 6),
+              ),
+            ) +
+            `<p class="sub-title">眉</p>` +
+            fieldRow2(
+              fieldHtml(
+                "眉のカーブ",
+                dualRangeHtml(r("eyebrowAngle"), "垂れ", "吊り", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "眉の太さ",
+                dualRangeHtml(r("eyebrowThickness"), "細", "太", 0, 10, 4, 6),
+              ),
+            ) +
+            fieldRow2(
+              fieldHtml(
+                "眉の長さ",
+                dualRangeHtml(r("eyebrowLength"), "短", "長", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "目との距離",
+                dualRangeHtml(
+                  r("eyebrowEyeDistance"),
+                  "近い",
+                  "遠い",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+            ) +
+            `<p class="sub-title">髪（明るさ・鮮やかさ）</p>` +
+            fieldRow2(
+              fieldHtml(
+                "髪の明度",
+                dualRangeHtml(r("hairBrightness"), "暗い", "明るい", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "髪の彩度",
+                dualRangeHtml(r("hairSaturation"), "無彩", "鮮やか", 0, 10, 4, 6),
+              ),
+            ) +
+            `</div>`,
         );
 
         // 性格（すべて0〜10スケール）
@@ -853,23 +875,12 @@
         // in applyTemplate() so surviving items always fill the 2 columns.
         html += secHtml(
           "sec-personality",
-          "🧠 性格",
+          "🧠 どんな性格の相手？",
+          // 基本（常時表示）
           fieldGrid(
             fieldHtml(
               "明るさ",
               dualRangeHtml(r("lightDark"), "暗め", "明るい", 0, 10, 4, 6),
-            ),
-            fieldHtml(
-              "過去の重さ",
-              dualRangeHtml(
-                r("pastWeight"),
-                "過去薄め",
-                "過去重め",
-                0,
-                10,
-                4,
-                6,
-              ),
             ),
             fieldHtml(
               "S/M気質",
@@ -900,18 +911,6 @@
               ),
             ),
             fieldHtml(
-              "感情表現",
-              dualRangeHtml(
-                r("emotionExpression"),
-                "無口・無表情",
-                "感情豊か",
-                0,
-                10,
-                4,
-                6,
-              ),
-            ),
-            fieldHtml(
               "依存度",
               dualRangeHtml(r("dependencyLevel"), "自立", "依存", 0, 10, 4, 6),
             ),
@@ -928,72 +927,8 @@
               ),
             ),
             fieldHtml(
-              "パーソナルスペース",
-              dualRangeHtml(r("personalSpace"), "広い", "狭い", 0, 10, 4, 6),
-            ),
-            fieldHtml(
-              "信頼の形",
-              dualRangeHtml(r("trustStyle"), "疑い深い", "盲信", 0, 10, 4, 6),
-            ),
-            fieldHtml(
               "倫理観",
               dualRangeHtml(r("ethics"), "善", "悪", 0, 10, 4, 6),
-            ),
-            fieldHtml(
-              "外向性",
-              dualRangeHtml(r("extroversion"), "内向", "外向", 0, 10, 4, 6),
-            ),
-            fieldHtml(
-              "知的レベル",
-              dualRangeHtml(
-                r("intellectLevel"),
-                "直感・本能",
-                "理論・知略",
-                0,
-                10,
-                4,
-                6,
-              ),
-            ),
-            fieldHtml(
-              "隠し事",
-              dualRangeHtml(
-                r("secretiveness"),
-                "オープン",
-                "秘密主義",
-                0,
-                10,
-                4,
-                6,
-              ),
-            ),
-            fieldHtml(
-              "心の声",
-              dualRangeHtml(
-                r("innerVoice"),
-                "表裏なし",
-                "裏表が激しい",
-                0,
-                10,
-                4,
-                6,
-              ),
-            ),
-            fieldHtml(
-              "余裕",
-              dualRangeHtml(
-                r("composure"),
-                "余裕がある",
-                "余裕がない",
-                0,
-                10,
-                4,
-                6,
-              ),
-            ),
-            fieldHtml(
-              "プライド",
-              dualRangeHtml(r("pride"), "高い", "低い", 0, 10, 4, 6),
             ),
             fieldHtml(
               "感情の重さ",
@@ -1016,6 +951,100 @@
               ),
             ),
           ) +
+            // 詳細（折りたたみ）
+            `<button class="detail-toggle" type="button" data-target="sec-personality-detail" data-open-text="▼ もっと細かく設定する" data-close-text="▲ 詳細を閉じる">▼ もっと細かく設定する</button>` +
+            `<div class="detail-section" id="sec-personality-detail">` +
+            fieldGrid(
+              fieldHtml(
+                "感情表現",
+                dualRangeHtml(
+                  r("emotionExpression"),
+                  "無口・無表情",
+                  "感情豊か",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+              fieldHtml(
+                "パーソナルスペース",
+                dualRangeHtml(r("personalSpace"), "広い", "狭い", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "信頼の形",
+                dualRangeHtml(r("trustStyle"), "疑い深い", "盲信", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "外向性",
+                dualRangeHtml(r("extroversion"), "内向", "外向", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "知的レベル",
+                dualRangeHtml(
+                  r("intellectLevel"),
+                  "直感・本能",
+                  "理論・知略",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+              fieldHtml(
+                "隠し事",
+                dualRangeHtml(
+                  r("secretiveness"),
+                  "オープン",
+                  "秘密主義",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+              fieldHtml(
+                "心の声",
+                dualRangeHtml(
+                  r("innerVoice"),
+                  "表裏なし",
+                  "裏表が激しい",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+              fieldHtml(
+                "余裕",
+                dualRangeHtml(
+                  r("composure"),
+                  "余裕がある",
+                  "余裕がない",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+              fieldHtml(
+                "プライド",
+                dualRangeHtml(r("pride"), "高い", "低い", 0, 10, 4, 6),
+              ),
+              fieldHtml(
+                "過去の重さ",
+                dualRangeHtml(
+                  r("pastWeight"),
+                  "過去薄め",
+                  "過去重め",
+                  0,
+                  10,
+                  4,
+                  6,
+                ),
+              ),
+            ) +
+            `</div>` +
             fieldHtml(
               "入れて欲しい性格要素",
               `<input type="text" id="${r("likes")}" placeholder="例：優しい、二枚目　など">`,
@@ -1372,6 +1401,8 @@
         document
           .querySelectorAll("input[type=text],textarea")
           .forEach((el) => el.addEventListener("input", markDirty));
+
+        updateProgress();
       }
 
       // ── Toggle helpers ────────────────────────────────────────────────────
@@ -1393,9 +1424,67 @@
         });
       }
 
+      // ── Progress ──────────────────────────────────────────────────────────
+      // 「答えた単位」/「全単位」をざっくり数えて入力状況を出す。
+      // 未入力はカウントしない。テンプレートで削除された項目は自動的に対象外。
+      function computeProgress() {
+        const scope = "#left-sections, #right-sections";
+        const roots = document.querySelectorAll(scope);
+        let total = 0,
+          done = 0;
+        const seenNames = new Set();
+
+        roots.forEach((root) => {
+          // テキスト / textarea
+          root
+            .querySelectorAll('textarea, input[type="text"]')
+            .forEach((el) => {
+              total++;
+              if (el.value.trim() !== "") done++;
+            });
+          // ラジオ / チェックボックスは name 単位で1カウント
+          root
+            .querySelectorAll('input[type="radio"], input[type="checkbox"]')
+            .forEach((el) => {
+              if (!el.name || seenNames.has(el.name)) return;
+              seenNames.add(el.name);
+              total++;
+              if (root.querySelector(`input[name="${el.name}"]:checked`))
+                done++;
+            });
+          // トグルグループ（id が -group で終わるコンテナ）単位で1カウント
+          root.querySelectorAll('[id$="-group"]').forEach((g) => {
+            if (!g.querySelector(".tog-btn")) return;
+            total++;
+            if (
+              g.querySelector(
+                '.tog-btn[data-state="1"], .tog-btn[data-state="2"]',
+              )
+            )
+              done++;
+          });
+          // デュアルレンジは1本1カウント（デフォルトから動いていれば done）
+          root.querySelectorAll(".dual-range-wrap").forEach((w) => {
+            total++;
+            if (w.classList.contains("changed")) done++;
+          });
+        });
+
+        return total ? Math.round((done / total) * 100) : 0;
+      }
+
+      function updateProgress() {
+        const pct = computeProgress();
+        const fill = document.getElementById("progressFill");
+        const label = document.getElementById("progressLabel");
+        if (fill) fill.style.width = pct + "%";
+        if (label) label.textContent = `入力状況 ${pct}%`;
+      }
+
       // ── Dirty state ───────────────────────────────────────────────────────
       function markDirty() {
         isDirty = true;
+        updateProgress();
       }
       function setStatus(msg) {
         /* status bar removed */
@@ -1803,6 +1892,24 @@
         setVal(r("dislikes"), per.dislikes);
 
         updateConditionalFields();
+
+        // 編集時：折りたたみ内に入力済みの値があれば自動で開く
+        document.querySelectorAll(".detail-section").forEach((sec) => {
+          const hasValue = sec.querySelector(
+            '.dual-range-wrap.changed, .tog-btn[data-state="1"], .tog-btn[data-state="2"], input:checked',
+          );
+          if (!hasValue) return;
+          sec.classList.add("open");
+          const btn = document.querySelector(
+            `.detail-toggle[data-target="${sec.id}"]`,
+          );
+          if (btn) {
+            btn.classList.add("open");
+            btn.textContent = btn.dataset.closeText || "▲ 詳細を閉じる";
+          }
+        });
+
+        updateProgress();
       }
 
       // ── [削除済み: Summary view / loadData / saveData / copyURL / copySummaryURL] ──

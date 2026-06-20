@@ -14,7 +14,7 @@
       <div class="hd-top">
         <div class="hd-title">✦ TRPGうちよそ設定アンケート — 概要</div>
         <div class="hd-acts">
-          <button class="btn btn-copy" id="editContentBtn">✏️ 内容を変更</button>
+          <button class="btn btn-copy" id="editContentBtn">✏️ この内容を編集</button>
           <button class="btn btn-copy" id="copyBtn">🔗 URLをコピー</button>
         </div>
       </div>
@@ -33,7 +33,7 @@
         doc,
         getDoc,
       } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
-      import { VIEW_CATEGORIES, UNLOCK_MAP } from "./js/schema.js";
+      import { VIEW_CATEGORIES, UNLOCK_MAP } from "./js/schema.js?v=2";
 
       const app = initializeApp({
         apiKey: "AIzaSyADW4T9k6itj9a1hhCmi3ybkyTc9dbTDv0",
@@ -63,8 +63,18 @@
           .replace(/</g, "&lt;")
           .replace(/>/g, "&gt;");
 
-      // Render a read-only range bar: [track+fill] [number]
-      // Uses a lightweight custom div bar (no input[type=range]).
+      // ラベルから「（左 ↔ 右）」を抜き出す。範囲スライダーの両端ラベル用。
+      function parseAxis(label) {
+        const m = String(label).match(/（(.+?)\s*↔\s*(.+?)）/);
+        if (m) {
+          const base = label.slice(0, m.index).trim();
+          return { l: m[1].trim(), r: m[2].trim(), base: base || label };
+        }
+        return { l: null, r: null, base: label };
+      }
+
+      // Render a read-only range bar with optional 左右ラベル:
+      //   [左] [track+fill] [右]  [number]
       function renderDualBar(value, field) {
         if (!value || typeof value !== "object") return null;
         const vMin = value.min ?? 0;
@@ -78,11 +88,20 @@
         const unit = field.unit || "";
         const numText =
           vMin === vMax ? `${vMin}${unit}` : `${vMin}〜${vMax}${unit}`;
+        const axis = parseAxis(field.label);
+        const lblL = axis.l
+          ? `<span class="vr-lbl vr-lbl-l">${esc(axis.l)}</span>`
+          : "";
+        const lblR = axis.r
+          ? `<span class="vr-lbl vr-lbl-r">${esc(axis.r)}</span>`
+          : "";
         return (
           `<div class="vr-wrap">` +
+          lblL +
           `<div class="vr-track">` +
           `<div class="vr-fill" style="left:${pMin.toFixed(1)}%;width:${(pMax - pMin).toFixed(1)}%"></div>` +
           `</div>` +
+          lblR +
           `<span class="vr-num">${esc(numText)}</span>` +
           `</div>`
         );
@@ -96,12 +115,14 @@
           case "text": {
             const s = String(value).trim();
             if (!s) return null;
-            return `<span class="v-text">${esc(s).replace(/\n/g, "<br>")}</span>`;
+            const cls = field.long ? "v-text v-text-block" : "v-text";
+            return `<span class="${cls}">${esc(s).replace(/\n/g, "<br>")}</span>`;
           }
           case "tags": {
             if (!Array.isArray(value) || !value.length) return null;
+            const tagCls = field.cls ? ` ${field.cls}` : "";
             return `<div class="v-tags">${value
-              .map((t) => `<span class="v-tag">${esc(t)}</span>`)
+              .map((t) => `<span class="v-tag${tagCls}">${esc(t)}</span>`)
               .join("")}</div>`;
           }
           case "tags_map": {
@@ -165,6 +186,15 @@
       }
 
       // ── HTML構築 ─────────────────────────────────────────────────────
+      function introHtml() {
+        return (
+          `<div class="v-intro">` +
+          `<div class="v-intro-title">📋 キャラクター・関係性シート</div>` +
+          `<div class="v-intro-body">このシートは、一緒に遊ぶ相手との認識合わせのために作成されています。<br>気になったところは、気軽に相談してみてください。</div>` +
+          `</div>`
+        );
+      }
+
       function buildHTML(data) {
         const cards = VIEW_CATEGORIES.map((cat) => {
           const catData = data[cat.key];
@@ -175,18 +205,27 @@
               const value = catData[field.key];
               const rendered = renderValue(field, value);
               if (!rendered) return "";
-              return `<div class="v-row"><div class="v-label">${esc(field.label)}</div><div class="v-value">${rendered}</div></div>`;
+              // 範囲スライダーは「（左 ↔ 右）」を両端ラベルへ回し、行ラベルは簡潔に
+              const rowLabel =
+                field.type === "range"
+                  ? parseAxis(field.label).base
+                  : field.label;
+              return `<div class="v-row"><div class="v-label">${esc(rowLabel)}</div><div class="v-value">${rendered}</div></div>`;
             })
             .filter(Boolean)
             .join("");
 
           if (!rows) return "";
-          return `<div class="v-card"><div class="v-card-title">${cat.title}</div><div class="v-card-body">${rows}</div></div>`;
+          const descHtml = cat.desc
+            ? `<div class="v-card-desc">${esc(cat.desc)}</div>`
+            : "";
+          return `<div class="v-card"><div class="v-card-head"><div class="v-card-title">${cat.title}</div>${descHtml}</div><div class="v-card-body">${rows}</div></div>`;
         })
           .filter(Boolean)
           .join("");
 
-        return cards || `<div class="v-empty">入力内容がありません</div>`;
+        if (!cards) return `<div class="v-empty">入力内容がありません</div>`;
+        return introHtml() + cards;
       }
 
       // ── Toast ────────────────────────────────────────────────────────

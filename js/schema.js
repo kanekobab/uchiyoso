@@ -156,6 +156,23 @@ export const SENSITIVE_GROUPS = [
   ],
 ];
 
+// よく使われる（先頭に出す）センシティブ項目。値は SENSITIVE_GROUPS の項目と
+// 完全一致させること（保存データ互換のため）。
+export const SENSITIVE_POPULAR = [
+  "死別",
+  "心中",
+  "NTR",
+  "モブ介入",
+  "ゴア表現",
+  "四肢欠損",
+  "洗脳",
+  "妊娠・出産",
+  "無理やり",
+  "監禁",
+  "近親相姦",
+  "薬物",
+];
+
 // ── 身体パーツ ──────────────────────────────────────────────────────────────
 export const BODY_PART_ITEMS = [
   "メイク", "まつ毛", "唇", "ほくろ", "胸", "筋肉",
@@ -181,29 +198,32 @@ export const COLOR_MAP = {
 export const VIEW_CATEGORIES = [
   {
     key: "charPreview",
-    title: "✨ キャラクター予定",
+    title: "✨ 今考えているキャラクター像",
+    desc: "どんなキャラクターで参加しようとしているか",
     fields: [
-      { key: "ownerCharPreview", label: "自分のキャラ予定", type: "text" },
-      { key: "partnerCharPreview", label: "相手のキャラへのイメージ", type: "text" },
+      { key: "ownerCharPreview", label: "自分のキャラクター像", type: "text", long: true },
+      { key: "partnerCharPreview", label: "相手に望むキャラクター像", type: "text", long: true },
     ],
   },
   {
     key: "relationship",
-    title: "💭 関係",
+    title: "💭 ふたりの関係",
+    desc: "この人がどんな関係性を楽しみたいか",
     fields: [
-      { key: "relationshipTags", label: "関係タグ", type: "tags" },
-      { key: "pairGender", label: "ペア種別", type: "tags_map", map: PAIR_GENDER_MAP },
-      { key: "desiredRelationship", label: "希望する関係の形", type: "text" },
-      { key: "initialAffection", label: "初期好感度（苦手 ↔ 好き）", type: "range" },
-      { key: "finalAffection", label: "最終好感度（苦手 ↔ 好き）", type: "range" },
-      { key: "emotionTypes", label: "感情タイプ", type: "tags" },
-      { key: "progressionTime", label: "進行時間", type: "tags_map", map: PROGRESS_TIME_MAP },
-      { key: "desiredSituation", label: "希望するシチュエーション", type: "text" },
+      { key: "relationshipTags", label: "惹かれる関係タグ", type: "tags" },
+      { key: "pairGender", label: "ペアの組み合わせ", type: "tags_map", map: PAIR_GENDER_MAP },
+      { key: "desiredRelationship", label: "どんな関係になれたら嬉しいか", type: "text", long: true },
+      { key: "initialAffection", label: "出会った直後の印象（苦手 ↔ 好き）", type: "range" },
+      { key: "finalAffection", label: "関係が深まった後の印象（苦手 ↔ 好き）", type: "range" },
+      { key: "emotionTypes", label: "最終的に抱いてほしい感情", type: "tags", cls: "v-tag-emotion" },
+      { key: "progressionTime", label: "関係の進み方", type: "tags_map", map: PROGRESS_TIME_MAP },
+      { key: "desiredSituation", label: "見てみたい場面・シチュエーション", type: "text", long: true },
     ],
   },
   {
     key: "sexual",
-    title: "💕 性的傾向",
+    title: "💕 恋愛・親密な関係について",
+    desc: "親密な描写についての希望と許容範囲",
     fields: [
       { key: "ribaPref", label: "リバについて", type: "radio_map", map: RIBA_PREF_MAP },
       { key: "ribaCondition", label: "リバ条件", type: "text" },
@@ -212,12 +232,13 @@ export const VIEW_CATEGORIES = [
       { key: "rpPolicy", label: "描写方針", type: "radio_map", map: RP_POLICY_MAP },
       { key: "contactRange", label: "展開の許容範囲", type: "tags" },
       { key: "contactConditions", label: "解放条件", type: "contact_conds" },
-      { key: "threelComment", label: "自由コメント", type: "text" },
+      { key: "threelComment", label: "自由コメント", type: "text", long: true },
     ],
   },
   {
     key: "sensitive",
-    title: "🚫 地雷・センシティブ",
+    title: "🚫 苦手なこと・避けたい展開",
+    desc: "安心して遊ぶための、苦手・避けたい要素",
     fields: [
       { key: "r18Preference", label: "R18（性的表現）", type: "radio_map", map: R18_MAP },
       { key: "r18Comment", label: "R18 条件・理由", type: "text" },
@@ -226,12 +247,13 @@ export const VIEW_CATEGORIES = [
       { key: "r18gComment", label: "R18G 条件・理由", type: "text" },
       { key: "r18gPosition", label: "R18G 可能なポジション", type: "radio_map", map: R18_POSITION_MAP },
       { key: "sensitiveTags", label: "センシティブタグ", type: "tog_tags" },
-      { key: "sensitiveNote", label: "補足コメント", type: "text" },
+      { key: "sensitiveNote", label: "補足コメント", type: "text", long: true },
     ],
   },
   {
     key: "appearance",
-    title: "👤 外見",
+    title: "👤 どんな見た目の相手？",
+    desc: "相手のキャラクターに望む外見イメージ",
     fields: [
       { key: "ageRange", label: "年齢帯", type: "range", unit: "歳", absMin: 9, absMax: 40 },
       { key: "heightRange", label: "身長帯", type: "range", unit: "cm", absMin: 120, absMax: 220 },
@@ -260,7 +282,8 @@ export const VIEW_CATEGORIES = [
   },
   {
     key: "personality",
-    title: "🧠 性格",
+    title: "🧠 どんな性格の相手？",
+    desc: "相手のキャラクターに望む性格イメージ",
     fields: [
       { key: "lightDark", label: "明るさ（暗め ↔ 明るい）", type: "range" },
       { key: "pastWeight", label: "過去の重さ（薄め ↔ 重め）", type: "range" },
